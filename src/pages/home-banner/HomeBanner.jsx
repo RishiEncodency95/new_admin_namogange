@@ -28,6 +28,7 @@ const HomeBanner = () => {
     status: "Active",
     created_by: "",
     updated_by: "",
+    schedule: null,
   });
   const [schedule, setSchedule] = useState({
     startDate: "",
@@ -44,7 +45,7 @@ const HomeBanner = () => {
     const { name, value } = e.target;
     setSchedule((prev) => ({ ...prev, [name]: value }));
   };
-  const handleSaveSchedule = () => {
+  const handleSaveSchedule = async () => {
     if (
       !schedule.startDate ||
       !schedule.startTime ||
@@ -55,18 +56,24 @@ const HomeBanner = () => {
       return;
     }
 
-    setFormData((prev) => ({
-      ...prev,
-      schedule: {
-        start_date: schedule.startDate,
-        start_time: schedule.startTime,
-        end_date: schedule.endDate,
-        end_time: schedule.endTime,
-      },
-    }));
+    const startsAt = new Date(`${schedule.startDate}T${schedule.startTime}`);
+    const endsAt = new Date(`${schedule.endDate}T${schedule.endTime}`);
+    if (
+      !Number.isFinite(startsAt.getTime()) ||
+      !Number.isFinite(endsAt.getTime()) ||
+      endsAt <= startsAt
+    ) {
+      showError("Schedule end must be after the start date and time");
+      return;
+    }
 
-    setShowScheduleModal(false);
-    showSuccess("Schedule added successfully");
+    const saved = await saveBanner({
+      start_date: schedule.startDate,
+      start_time: schedule.startTime,
+      end_date: schedule.endDate,
+      end_time: schedule.endTime,
+    });
+    if (saved) setShowScheduleModal(false);
   };
 
   /* ===== PAGINATION STATE ===== */
@@ -79,7 +86,7 @@ const HomeBanner = () => {
   }, [dispatch]);
 
   // Get permissions for the current user on "Home Banner" page
-  const { canRead, canWrite, canDelete, isFormDisabled } = useRoleRights(
+  const { canWrite, canDelete, isFormDisabled } = useRoleRights(
     PageNames.HOME_BANNER,
   );
 
@@ -145,27 +152,25 @@ const HomeBanner = () => {
     });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const saveBanner = async (bannerSchedule = formData.schedule) => {
+    if (isSubmitting || isFormDisabled) return false;
 
     if (!formData.title?.trim()) {
       showError("Title is required.");
-      return;
+      return false;
     }
     if (!formData.link?.trim()) {
       showError("Redirect Link is required.");
-      return;
+      return false;
     }
     if (!formData.alt_text?.trim()) {
       showError("Image Alt is required.");
-      return;
+      return false;
     }
     if (!isEdit && !formData.image) {
       showError("Banner Image is required.");
-      return;
+      return false;
     }
-    // Log the form data before submitting
-    console.log("Form Data to be submitted:", formData);
     setIsSubmitting(true);
 
     const dataToSend = new FormData();
@@ -176,8 +181,8 @@ const HomeBanner = () => {
     if (formData.image instanceof File) {
       dataToSend.append("image", formData.image);
     }
-    if (formData.schedule) {
-      dataToSend.append("schedule", JSON.stringify(formData.schedule));
+    if (bannerSchedule) {
+      dataToSend.append("schedule", JSON.stringify(bannerSchedule));
     }
     // const currentUserName = "66ec23d89309636c42738591";
     const currentUserId = authUser?.id || null;
@@ -199,15 +204,26 @@ const HomeBanner = () => {
         showSuccess("Banner added successfully ");
       }
 
-      await dispatch(getAllBanners()).unwrap();
       resetForm();
       setCurrentPage(1);
+      try {
+        await dispatch(getAllBanners()).unwrap();
+      } catch {
+        showError("Banner saved, but the list could not be refreshed. Please reload the page.");
+      }
+      return true;
     } catch (err) {
       console.error(err);
-      showError("Something went wrong!");
+      showError(typeof err === "string" ? err : err?.message || "Unable to save banner. Please try again.");
+      return false;
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await saveBanner();
   };
 
   /* ===== PAGINATION LOGIC ===== */
@@ -437,6 +453,7 @@ bg-gradient-to-r from-orange-400 via-cyan-400 to-blue-300"
                 </th>{" "}
                 <th className="px-4 py-3 font-medium">Image Alt</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Schedule</th>
                 {(canWrite || canDelete) && (
                   <th className="px-4 py-3 font-medium">Action</th>
                 )}
@@ -446,7 +463,7 @@ bg-gradient-to-r from-orange-400 via-cyan-400 to-blue-300"
             <tbody>
               {loading && banners?.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="text-center py-4">
+                  <td colSpan={canWrite || canDelete ? 8 : 7} className="text-center py-4">
                     Loading...
                   </td>
                 </tr>
@@ -479,6 +496,16 @@ bg-gradient-to-r from-orange-400 via-cyan-400 to-blue-300"
                       >
                         {item?.status}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {item.schedule?.start_date && item.schedule?.end_date ? (
+                        <div className="space-y-1 text-xs">
+                          <p>From: {item.schedule.start_date} {item.schedule.start_time}</p>
+                          <p>Until: {item.schedule.end_date} {item.schedule.end_time}</p>
+                        </div>
+                      ) : (
+                        <span className="text-gray-400">Not scheduled</span>
+                      )}
                     </td>
                     {(canWrite || canDelete) && (
                       <td className="px-4 py-3">
@@ -596,17 +623,20 @@ hover:after:w-full"
           </div>
         </div>
         {showScheduleModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-labelledby="schedule-banner-title">
             <div className="bg-white rounded-lg w-full max-w-lg shadow-lg">
               {/* Header */}
               <div className="px-5 py-3 border-b border-gray-200 flex items-center gap-2">
                 <MdSchedule className="text-blue-600 text-xl" />
-                <h3 className="text-lg font-normal text-gray-800">
+                <h3 id="schedule-banner-title" className="text-lg font-normal text-gray-800">
                   Schedule Banner
                 </h3>
               </div>
 
               {/* Body */}
+              <p className="px-5 pt-4 text-sm text-gray-600">
+                Save will {isEdit ? "update" : "create"} the banner with this schedule and show it in the banner list.
+              </p>
               <div className="p-5 space-y-4 grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -664,16 +694,20 @@ hover:after:w-full"
               {/* Footer */}
               <div className="flex justify-end gap-3 px-5 py-3  border-t border-gray-200">
                 <button
+                  type="button"
                   onClick={() => setShowScheduleModal(false)}
+                  disabled={isSubmitting}
                   className="px-4 py-1.5 text-sm border rounded hover:bg-gray-100"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={handleSaveSchedule}
+                  disabled={isSubmitting || isFormDisabled}
                   className="px-5 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
                 >
-                  Save
+                  {isSubmitting ? "Saving..." : "Save Banner"}
                 </button>
               </div>
             </div>
