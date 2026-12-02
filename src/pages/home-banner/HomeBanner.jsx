@@ -11,6 +11,26 @@ import { MdSchedule } from "react-icons/md";
 import useRoleRights from "../../hooks/useRoleRights";
 import { PageNames } from "../../utils/constants";
 
+/* Effective status: stored status + IST schedule window */
+const getEffectiveStatus = (item) => {
+  if (item?.status !== "Active") return item?.status || "Inactive";
+  const s = item?.schedule;
+  if (!s?.start_date || !s?.end_date) return "Active";
+  const now = Date.now();
+  const start = new Date(`${s.start_date}T${s.start_time || "00:00"}+05:30`).getTime();
+  const end = new Date(`${s.end_date}T${s.end_time || "23:59"}+05:30`).getTime();
+  if (!isNaN(end) && now > end) return "Expired";
+  if (!isNaN(start) && now < start) return "Scheduled";
+  return "Active";
+};
+
+const STATUS_STYLES = {
+  Active: "bg-green-100 text-green-700",
+  Scheduled: "bg-yellow-100 text-yellow-700",
+  Expired: "bg-gray-200 text-gray-600",
+  Inactive: "bg-red-100 text-red-700",
+};
+
 const HomeBanner = () => {
   const dispatch = useDispatch();
   const { banners, loading } = useSelector((state) => state.banner);
@@ -487,15 +507,16 @@ bg-gradient-to-r from-orange-400 via-cyan-400 to-blue-300"
                     </td>
                     <td className="px-4 py-3">{item?.alt_text}</td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`px-3 py-1 text-xs rounded-full font-medium
-          ${item.status === "Active"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-red-100 text-red-700"
-                          }`}
-                      >
-                        {item?.status}
-                      </span>
+                      {(() => {
+                        const effective = getEffectiveStatus(item);
+                        return (
+                          <span
+                            className={`px-3 py-1 text-xs rounded-full font-medium ${STATUS_STYLES[effective] || STATUS_STYLES.Inactive}`}
+                          >
+                            {effective}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       {item.schedule?.start_date && item.schedule?.end_date ? (
