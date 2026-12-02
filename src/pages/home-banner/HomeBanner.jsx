@@ -56,8 +56,8 @@ const HomeBanner = () => {
       return;
     }
 
-    const startsAt = new Date(`${schedule.startDate}T${schedule.startTime}`);
-    const endsAt = new Date(`${schedule.endDate}T${schedule.endTime}`);
+    const startsAt = new Date(`${schedule.startDate}T${schedule.startTime}+05:30`);
+    const endsAt = new Date(`${schedule.endDate}T${schedule.endTime}+05:30`);
     if (
       !Number.isFinite(startsAt.getTime()) ||
       !Number.isFinite(endsAt.getTime()) ||
@@ -453,7 +453,7 @@ bg-gradient-to-r from-orange-400 via-cyan-400 to-blue-300"
                 </th>{" "}
                 <th className="px-4 py-3 font-medium">Image Alt</th>
                 <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Schedule</th>
+                <th className="px-4 py-3 font-medium">Schedule (IST)</th>
                 {(canWrite || canDelete) && (
                   <th className="px-4 py-3 font-medium">Action</th>
                 )}
@@ -635,7 +635,7 @@ hover:after:w-full"
 
               {/* Body */}
               <p className="px-5 pt-4 text-sm text-gray-600">
-                Save will {isEdit ? "update" : "create"} the banner with this schedule and show it in the banner list.
+                All times are in India Standard Time (IST). Save will {isEdit ? "update" : "create"} the banner with this schedule and show it in the banner list.
               </p>
               <div className="p-5 space-y-4 grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
